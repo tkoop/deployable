@@ -18,6 +18,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Site extends Model {
 	protected $guarded = [];
 
+	protected $attributes = [
+		"enabled" => true,
+		"type" => "php",
+		"php_version" => "",
+		"ssl_state" => "none",
+	];
+
 	protected $casts = [
 		"enabled" => "boolean",
 		"aliases" => "array",
