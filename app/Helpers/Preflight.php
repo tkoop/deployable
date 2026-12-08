@@ -621,7 +621,8 @@ class Preflight {
 				$checks[] = Check::fail(
 					"mod_{$name}",
 					$label,
-					"{$label} isn't enabled, so Apache can't reverse-proxy this site.",
+					"{$label} doesn't look enabled, so Apache may not be able to reverse-proxy this site.",
+					blocking: false,
 					how: "Enable the module, then reload Apache.",
 					commands: [$command, "sudo systemctl reload apache2"],
 					verify: "ls " . config("deployable.mods_enabled") . "/" . $file,
@@ -733,6 +734,7 @@ class Preflight {
 				"unit_{$unit}",
 				$label,
 				$problem . " The unit is installed but not running.",
+				blocking: false,
 				commands: [$command],
 				verify: "systemctl status {$unit}",
 			);
@@ -743,6 +745,7 @@ class Preflight {
 				"unit_{$unit}",
 				$label,
 				$problem . " It's running now, but it won't start again after a reboot.",
+				blocking: false,
 				commands: ["sudo systemctl enable {$unit}"],
 				verify: "systemctl is-enabled {$unit}",
 			);
