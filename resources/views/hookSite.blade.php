@@ -64,24 +64,32 @@
 				Apache serves all of them from the same config.
 			</div>
 		</div>
+
+		<div class="mb-5">
+			<label>Document root</label><br>
 			<x-input name="document_root" type="text" class="w-full font-mono"
 				value="{{ old('document_root', $subject->document_root) }}" />
 			<div class="text-gray-400 text-xs mt-1">
-				What Apache serves. For a Laravel project that's usually the project's
-				<span class="font-mono">public</span> directory.
+				The project's directory on disk. For a PHP/static site this is what Apache serves
+				(for Laravel, usually the <span class="font-mono">public</span> directory). For a
+				reverse proxy it's still used as the webroot for Let's Encrypt challenges.
 			</div>
 		</div>
 
 		<div class="mb-5">
 			<label>Type</label><br>
-			<select name="type"
+			<select name="type" id="site-type"
 				class="rounded-md shadow-sm border-gray-300 focus:border-indigo-300 focus:ring focus:ring-indigo-200/50">
 				<option value="php" @selected(old('type', $subject->type) === 'php')>PHP</option>
 				<option value="static" @selected(old('type', $subject->type) === 'static')>Static files</option>
+				<option value="proxy" @selected(old('type', $subject->type) === 'proxy')>Reverse proxy (self-hosted app)</option>
 			</select>
+			<div class="text-gray-400 text-xs mt-1">
+				Use "Reverse proxy" for an app that runs its own server (Node, Rust, Go, etc.) on a local port.
+			</div>
 		</div>
 
-		<div class="mb-5">
+		<div class="mb-5" id="php-version-field">
 			<label>PHP version</label><br>
 			@if (count($phpVersions) > 0)
 				<select name="php_version"
@@ -91,15 +99,26 @@
 							@selected(old('php_version', $subject->php_version) === $version)>PHP {{ $version }}</option>
 					@endforeach
 				</select>
-				<div class="text-gray-400 text-xs mt-1">Ignored for static sites.</div>
+				<div class="text-gray-400 text-xs mt-1">Only used for PHP sites.</div>
 			@else
 				<x-input name="php_version" type="text" class="w-full" placeholder="8.3"
 					value="{{ old('php_version', $subject->php_version) }}" />
 				<div class="text-gray-400 text-xs mt-1">
 					No php-fpm is installed on this server, so nothing can be picked from.
-					See the checklist above.
+					See the checklist above. Only used for PHP sites.
 				</div>
 			@endif
+		</div>
+
+		<div class="mb-5" id="proxy-port-field">
+			<label>App port</label><br>
+			<x-input name="proxy_port" type="number" min="1" max="65535" class="w-full" placeholder="3000"
+				value="{{ old('proxy_port', $subject->proxy_port) }}" />
+			<div class="text-gray-400 text-xs mt-1">
+				The local port your app listens on (e.g. 3000). Apache will reverse-proxy traffic to
+				<span class="font-mono">127.0.0.1:&lt;port&gt;</span>, including WebSocket upgrades.
+				Make sure the app is running as a service on that port.
+			</div>
 		</div>
 
 		<div class="mb-5">
@@ -267,4 +286,20 @@
 			@endforeach
 		</div>
 	@endif
+
+	<script>
+		(function () {
+			var type = document.getElementById('site-type');
+			var php = document.getElementById('php-version-field');
+			var proxy = document.getElementById('proxy-port-field');
+			if (!type || !php || !proxy) return;
+			function sync() {
+				var v = type.value;
+				php.style.display = (v === 'php') ? '' : 'none';
+				proxy.style.display = (v === 'proxy') ? '' : 'none';
+			}
+			type.addEventListener('change', sync);
+			sync();
+		})();
+	</script>
 </x-hook-layout>

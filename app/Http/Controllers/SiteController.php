@@ -85,6 +85,13 @@ class SiteController extends Controller {
 		$site->fill($validated);
 		$site->aliases = SiteValidation::normalizeAliases($request->input("aliases"));
 
+		if ($site->type !== "proxy") {
+			$site->proxy_port = null;
+		}
+		if ($site->type !== "php") {
+			$site->php_version = "";
+		}
+
 		$blockers = Check::blockers($site->preflight());
 
 		if ($blockers) {
@@ -175,6 +182,7 @@ class SiteController extends Controller {
 			"document_root" => ExistingVhosts::documentRootOf($file) ?: ($hook->directory ?: $dir),
 			"type" => $sniffed["type"],
 			"php_version" => $sniffed["php_version"],
+			"proxy_port" => $sniffed["proxy_port"] ?? null,
 			"enabled" => true,
 			"ssl_state" => is_file("{$dir}/{$domain}-le-ssl.conf") ? "active" : "none",
 		]);
@@ -266,6 +274,7 @@ class SiteController extends Controller {
 			"document_root" => (string) old("document_root", $this->defaultRoot($hook)),
 			"type" => (string) old("type", "php"),
 			"php_version" => (string) old("php_version", Preflight::defaultPhpVersion()),
+			"proxy_port" => old("proxy_port"),
 			"ssl_state" => "none",
 		]);
 	}
@@ -321,14 +330,18 @@ class SiteController extends Controller {
 		$contents = (string) @file_get_contents($file);
 
 		if (preg_match('/php(\d+\.\d+)-fpm\.sock/', $contents, $matches)) {
-			return ["type" => "php", "php_version" => $matches[1]];
+			return ["type" => "php", "php_version" => $matches[1], "proxy_port" => null];
 		}
 
 		if (preg_match('/php|SetHandler|AddHandler|Action\s/i', $contents)) {
-			return ["type" => "php", "php_version" => Preflight::defaultPhpVersion()];
+			return ["type" => "php", "php_version" => Preflight::defaultPhpVersion(), "proxy_port" => null];
 		}
 
-		return ["type" => "static", "php_version" => ""];
+		if (preg_match('/ProxyPass\s+\/\s+https?:\/\/(?:127\.0\.0\.1|localhost):(\d+)/i', $contents, $matches)) {
+			return ["type" => "proxy", "php_version" => "", "proxy_port" => (int) $matches[1]];
+		}
+
+		return ["type" => "static", "php_version" => "", "proxy_port" => null];
 	}
 
 	private function sniffAliases(string $file, string $primary): array {

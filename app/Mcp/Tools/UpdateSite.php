@@ -34,6 +34,13 @@ class UpdateSite extends BaseTool {
 			$site->enabled = (bool) $request->get("enabled");
 		}
 
+		if ($site->type !== "proxy") {
+			$site->proxy_port = null;
+		}
+		if ($site->type !== "php") {
+			$site->php_version = "";
+		}
+
 		$problems = Sites::problems($site);
 
 		if ($problems) {
@@ -69,9 +76,11 @@ class UpdateSite extends BaseTool {
 			"document_root" => $schema->string()
 				->description('Absolute path Apache serves.'),
 			"type" => $schema->string()
-				->description('php or static.'),
+				->description('php, static, or proxy. Use proxy for a self-hosted app on a local port.'),
 			"php_version" => $schema->string()
-				->description('PHP version, e.g. 8.3.'),
+				->description('PHP version, e.g. 8.3. Required when type is php.'),
+			"proxy_port" => $schema->integer()
+				->description('Local port the app listens on (e.g. 3000). Required when type is proxy.'),
 			"enabled" => $schema->boolean()
 				->description('Whether the site is enabled (served).'),
 			"ssl_email" => $schema->string()

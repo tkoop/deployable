@@ -78,6 +78,12 @@ install -m 0755 "$HERE/reload-apache-on-renewal.sh" \
     /etc/letsencrypt/renewal-hooks/deploy/00-reload-apache.sh
 echo "  /etc/letsencrypt/renewal-hooks/deploy/00-reload-apache.sh"
 
+echo "Apache modules"
+for mod in proxy proxy_http proxy_wstunnel rewrite; do
+    a2enmod "$mod" >/dev/null 2>&1 || true
+done
+echo "  ensured: proxy proxy_http proxy_wstunnel rewrite"
+
 echo "Checking Apache's configuration"
 if apache2ctl configtest; then
     systemctl reload apache2

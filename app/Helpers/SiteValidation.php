@@ -33,8 +33,9 @@ class SiteValidation {
 			"domain" => $domain,
 			"aliases" => ["nullable", "string"],
 			"document_root" => ["required", "max:255", "starts_with:/"],
-			"type" => ["required", "in:php,static"],
+			"type" => ["required", "in:php,static,proxy"],
 			"php_version" => ["required_if:type,php", "max:16"],
+			"proxy_port" => ["nullable", "required_if:type,proxy", "integer", "min:1", "max:65535"],
 			"ssl_email" => ["nullable", "email", "max:255"],
 		];
 	}
@@ -79,8 +80,12 @@ class SiteValidation {
 			"domain.unique" => "Deployable already serves that domain for another hook. " .
 				"Two hooks can't share one name.",
 			"document_root.starts_with" => "The document root must be a full path, like /var/www/example/public.",
-			"type.in" => "Type must be either PHP or static.",
+			"type.in" => "Type must be PHP, static, or a reverse proxy.",
 			"php_version.required_if" => "Pick the PHP version this site should run on.",
+			"proxy_port.required_if" => "Enter the local port the app listens on (for example 3000).",
+			"proxy_port.integer" => "The port must be a whole number.",
+			"proxy_port.min" => "The port must be between 1 and 65535.",
+			"proxy_port.max" => "The port must be between 1 and 65535.",
 			"ssl_email.email" => "Let's Encrypt needs a reachable email address for expiry warnings.",
 		];
 	}

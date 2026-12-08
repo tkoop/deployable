@@ -84,6 +84,7 @@ class Sites {
 			"document_root" => $site->document_root,
 			"type" => $site->type,
 			"php_version" => $site->php_version,
+			"proxy_port" => $site->proxy_port,
 			"enabled" => $site->enabled,
 			"ssl_state" => $site->ssl_state,
 			"ssl_email" => $site->ssl_email,

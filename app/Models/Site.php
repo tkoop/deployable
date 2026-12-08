@@ -21,6 +21,7 @@ class Site extends Model {
 	protected $casts = [
 		"enabled" => "boolean",
 		"aliases" => "array",
+		"proxy_port" => "integer",
 	];
 
 	public function hook(): BelongsTo {
@@ -56,6 +57,17 @@ class Site extends Model {
 	 */
 	public function sslWanted(): bool {
 		return $this->ssl_state !== "none";
+	}
+
+	/**
+	 * The local upstream for a proxied (self-hosted) app.
+	 */
+	public function proxyTarget(): string {
+		return "127.0.0.1:" . (int) $this->proxy_port;
+	}
+
+	public function isProxy(): bool {
+		return $this->type === "proxy";
 	}
 
 	public function vhostPath(): string {

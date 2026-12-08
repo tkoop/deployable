@@ -13,7 +13,7 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\ResponseFactory;
 use Laravel\Mcp\Server\Attributes\Description;
 
-#[Description('Give a hook an Apache site: the domain it answers on and the directory Apache serves. A site is always a property of one hook, so hook_id is required. Refuses and returns problems[] when the server is not ready for it.')]
+#[Description('Give a hook an Apache site: the domain it answers on and how Apache serves it (PHP, static files, or a reverse proxy to a self-hosted app on a local port). A site is always a property of one hook, so hook_id is required. Refuses and returns problems[] when the server is not ready for it.')]
 class CreateSite extends BaseTool {
 	protected function run(Request $request): Response|ResponseFactory {
 		$hook = Sites::resolveHook($request);
@@ -32,6 +32,13 @@ class CreateSite extends BaseTool {
 		$site = new Site(["hook_id" => $hook->id]);
 		$site->fill($validated);
 		$site->aliases = SiteValidation::normalizeAliases($request->get("aliases", ""));
+
+		if ($site->type !== "proxy") {
+			$site->proxy_port = null;
+		}
+		if ($site->type !== "php") {
+			$site->php_version = "";
+		}
 
 		$problems = Sites::problems($site);
 
@@ -68,9 +75,11 @@ class CreateSite extends BaseTool {
 			"document_root" => $schema->string()->required()
 				->description('Absolute path Apache serves, e.g. /var/www/example/public.'),
 			"type" => $schema->string()
-				->description('php or static. Defaults to php.'),
+				->description('php, static, or proxy. Defaults to php. Use proxy for a self-hosted app that listens on a local port.'),
 			"php_version" => $schema->string()
 				->description('PHP version, e.g. 8.3. Required when type is php.'),
+			"proxy_port" => $schema->integer()
+				->description('Local port the app listens on (e.g. 3000). Required when type is proxy. Apache reverse-proxies to 127.0.0.1 on this port, including WebSocket upgrades.'),
 			"ssl_email" => $schema->string()
 				->description('Email for Let\'s Encrypt expiry warnings.'),
 		];

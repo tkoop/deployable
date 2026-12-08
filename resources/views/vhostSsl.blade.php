@@ -9,16 +9,30 @@
 @endif
     DocumentRoot "{{ $site->document_root }}"
 
+@if ($site->type !== 'proxy')
     <Directory "{{ $site->document_root }}">
         Options {{ $site->type === 'php' ? 'FollowSymLinks' : '-Indexes +FollowSymLinks' }}
         AllowOverride {{ $site->type === 'php' ? 'All' : 'None' }}
         Require all granted
     </Directory>
+@endif
 
 @if ($socket !== null)
     <FilesMatch "\.php$">
         SetHandler "proxy:unix:{{ $socket }}|fcgi://localhost"
     </FilesMatch>
+
+@endif
+@if ($site->type === 'proxy')
+    ProxyPreserveHost On
+    ProxyRequests Off
+    ProxyPass "/.well-known/acme-challenge/" "!"
+    RewriteEngine on
+    RewriteCond %{HTTP:Upgrade} websocket [NC]
+    RewriteCond %{HTTP:Connection} upgrade [NC]
+    RewriteRule ^/?(.*) "ws://{{ $proxyTarget }}/$1" [P,L]
+    ProxyPass / http://{{ $proxyTarget }}/
+    ProxyPassReverse / http://{{ $proxyTarget }}/
 
 @endif
     SSLEngine on

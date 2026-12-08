@@ -393,7 +393,7 @@ class Preflight {
 			} else {
 				$checks[] = Check::pass("document_root", "Document root");
 
-				if (!self::hasIndexFile($documentRoot)) {
+				if ($site->type !== "proxy" && !self::hasIndexFile($documentRoot)) {
 					$checks[] = Check::fail(
 						"index_file",
 						"Something to serve",
@@ -401,7 +401,7 @@ class Preflight {
 						blocking: false,
 						how: "Usually this means the deploy script needs to run, or the document root should point at the project's public directory.",
 					);
-				} else {
+				} else if ($site->type !== "proxy") {
 					$checks[] = Check::pass("index_file", "Something to serve");
 				}
 			}
@@ -409,6 +409,10 @@ class Preflight {
 
 		if ($site->type === "php") {
 			$checks[] = self::socketCheck($site->php_version);
+		}
+
+		if ($site->type === "proxy") {
+			$checks = array_merge($checks, self::proxyChecks($site));
 		}
 
 		$checks[] = self::domainCheck($site);
@@ -585,6 +589,49 @@ class Preflight {
 			blocking: false,
 			how: "Ask for one from the SSL panel below. The site keeps serving on http until one is in place.",
 		);
+	}
+
+	/**
+	 * Checks for a reverse-proxy (self-hosted app) site.
+	 *
+	 * @return array<int, Check>
+	 */
+	private static function proxyChecks(Site $site): array {
+		$checks = [];
+		$port = (int) $site->proxy_port;
+
+		if ($port < 1 || $port > 65535) {
+			$checks[] = Check::fail(
+				"proxy_port",
+				"App port",
+				"No local port is set, so Apache wouldn't know which app to proxy to.",
+				how: "Set the port your app listens on (for example 3000). The app should listen on 127.0.0.1 on that port.",
+			);
+		} else {
+			$checks[] = Check::pass("proxy_port", "App port", "127.0.0.1:{$port}");
+		}
+
+		foreach ([
+			["proxy", "proxy.load", "Apache proxy module", "sudo a2enmod proxy"],
+			["proxy_http", "proxy_http.load", "Apache HTTP proxy module", "sudo a2enmod proxy_http"],
+			["proxy_wstunnel", "proxy_wstunnel.load", "Apache WebSocket proxy module", "sudo a2enmod proxy_wstunnel"],
+			["rewrite", "rewrite.load", "Apache rewrite module", "sudo a2enmod rewrite"],
+		] as [$name, $file, $label, $command]) {
+			if (!is_file(config("deployable.mods_enabled") . "/" . $file)) {
+				$checks[] = Check::fail(
+					"mod_{$name}",
+					$label,
+					"{$label} isn't enabled, so Apache can't reverse-proxy this site.",
+					how: "Enable the module, then reload Apache.",
+					commands: [$command, "sudo systemctl reload apache2"],
+					verify: "ls " . config("deployable.mods_enabled") . "/" . $file,
+				);
+			} else {
+				$checks[] = Check::pass("mod_{$name}", $label);
+			}
+		}
+
+		return $checks;
 	}
 
 	private static function socketCheck(string $version): Check {

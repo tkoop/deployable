@@ -337,6 +337,7 @@ class Vhost {
 		return View::make("vhost", [
 			"site" => $this->site,
 			"socket" => $this->socket(),
+			"proxyTarget" => $this->proxyTarget(),
 			"sslActive" => $this->site->sslActive(),
 			"optionsSsl" => $this->optionsSsl(),
 		])->render();
@@ -346,6 +347,7 @@ class Vhost {
 		return View::make("vhostSsl", [
 			"site" => $this->site,
 			"socket" => $this->socket(),
+			"proxyTarget" => $this->proxyTarget(),
 			"optionsSsl" => $this->optionsSsl(),
 		])->render();
 	}
@@ -353,6 +355,12 @@ class Vhost {
 	private function socket(): string|null {
 		return $this->site->type === "php"
 			? Preflight::phpSocket($this->site->php_version)
+			: null;
+	}
+
+	private function proxyTarget(): string|null {
+		return $this->site->type === "proxy" && $this->site->proxy_port
+			? $this->site->proxyTarget()
 			: null;
 	}
 
