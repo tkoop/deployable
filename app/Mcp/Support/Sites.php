@@ -85,6 +85,8 @@ class Sites {
 			"type" => $site->type,
 			"php_version" => $site->php_version,
 			"proxy_port" => $site->proxy_port,
+			"run_user" => $site->run_user,
+			"start_command" => $site->start_command,
 			"enabled" => $site->enabled,
 			"ssl_state" => $site->ssl_state,
 			"ssl_email" => $site->ssl_email,
@@ -106,6 +108,7 @@ class Sites {
 			"problems" => self::problems($site),
 			"preflight" => array_map(fn (Check $check) => $check->toArray(), $site->preflight()),
 			"status" => $site->apache()->status(),
+			"service_status" => $site->service()->status(),
 		];
 	}
 }

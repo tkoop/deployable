@@ -34,8 +34,17 @@ class UpdateSite extends BaseTool {
 			$site->enabled = (bool) $request->get("enabled");
 		}
 
+		if (is_string($site->start_command)) {
+			$site->start_command = trim($site->start_command);
+		}
+		if (is_string($site->run_user)) {
+			$site->run_user = trim($site->run_user);
+		}
+
 		if ($site->type !== "proxy") {
 			$site->proxy_port = null;
+			$site->start_command = null;
+			$site->run_user = null;
 		}
 		if ($site->type !== "php") {
 			$site->php_version = "";
@@ -53,6 +62,9 @@ class UpdateSite extends BaseTool {
 		$site->save();
 
 		$write = $site->apache()->write();
+		$service = $site->service()->sync();
+		$write["output"] .= "\n\n" . $service["output"];
+		$write["success"] = $write["success"] && $service["success"];
 
 		return Response::structured([
 			"updated" => true,
@@ -81,6 +93,10 @@ class UpdateSite extends BaseTool {
 				->description('PHP version, e.g. 8.3. Required when type is php.'),
 			"proxy_port" => $schema->integer()
 				->description('Local port the app listens on (e.g. 3000). Required when type is proxy.'),
+			"run_user" => $schema->string()
+				->description('Linux user the proxy app runs as (default www-data).'),
+			"start_command" => $schema->string()
+				->description('Command that starts the proxy app, run in the hook project directory. Deployable keeps it running as a systemd service (Restart=always). PORT is set to proxy_port.'),
 			"enabled" => $schema->boolean()
 				->description('Whether the site is enabled (served).'),
 			"ssl_email" => $schema->string()
