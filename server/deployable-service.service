@@ -1,0 +1,9 @@
+[Unit]
+Description=Apply Deployable app service manifests (keep proxy apps running)
+Documentation=https://deployable.timkoop.com
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/deployable-service
+TimeoutStartSec=120

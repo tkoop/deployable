@@ -1,0 +1,283 @@
+#!/usr/bin/python3
+"""
+Apply Deployable-managed app service manifests as systemd units.
+
+deployable-service.service runs this as root, and deployable-service.path
+triggers it whenever a manifest in the services directory is added, changed or
+removed. The web app (www-data) writes those manifests; this script validates
+them and turns them into systemd services that keep the app running.
+
+Each manifest is a small JSON file named <domain>.json:
+
+    {"domain":"app.example.com","port":3000,"cwd":"/srv/app",
+     "command":"./server","user":"www-data","enabled":true,"restart":"0"}
+
+For an enabled manifest we write /etc/systemd/system/deployable-app-<domain>.service
+and a tiny run script under /var/lib/deployable/apps/, then daemon-reload +
+enable --now + restart the unit. For a missing/disabled manifest we disable and
+remove the unit we manage.
+
+Only units named deployable-app-<domain>.service are ever touched.
+"""
+
+import glob
+import json
+import os
+import pwd
+import re
+import subprocess
+import tempfile
+from datetime import datetime, timezone
+
+SERVICE_DIR = "/var/www/deployable.timkoop.com/storage/app/apache/services"
+RESULT_DIR = "/var/www/deployable.timkoop.com/storage/app/apache/service-results"
+UNIT_DIR = "/etc/systemd/system"
+RUN_DIR = "/var/lib/deployable/apps"
+
+SYSTEMCTL = "/usr/bin/systemctl"
+DOMAIN_RE = re.compile(
+    r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
+)
+USER_RE = re.compile(r"^[a-z_][a-z0-9_-]*\$?$")
+
+UNIT_PREFIX = "deployable-app-"
+UNIT_SUFFIX = ".service"
+
+
+def atomic_write(path, contents, mode=0o644):
+    directory = os.path.dirname(path) or "."
+    fd, temp = tempfile.mkstemp(dir=directory, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(contents)
+        os.chmod(temp, mode)
+        os.replace(temp, path)
+    except Exception:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
+
+
+def run(*args):
+    return subprocess.run(list(args), capture_output=True, text=True)
+
+
+def result_path(domain):
+    return os.path.join(RESULT_DIR, domain + ".json")
+
+
+def write_result(domain, ok, message):
+    payload = {
+        "ok": bool(ok),
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "message": message,
+    }
+    atomic_write(result_path(domain), json.dumps(payload, indent=2) + "\n", 0o644)
+
+
+def manifests():
+    found = {}
+    for path in sorted(glob.glob(os.path.join(SERVICE_DIR, "*.json"))):
+        name = os.path.basename(path)
+        if not name.endswith(".json"):
+            continue
+        domain = name[: -len(".json")]
+        found[domain] = path
+    return found
+
+
+def managed_unit_names():
+    names = set()
+    for path in glob.glob(os.path.join(UNIT_DIR, UNIT_PREFIX + "*" + UNIT_SUFFIX)):
+        names.add(os.path.basename(path))
+    return names
+
+
+def unit_name(domain):
+    return UNIT_PREFIX + domain + UNIT_SUFFIX
+
+
+def unit_path(domain):
+    return os.path.join(UNIT_DIR, unit_name(domain))
+
+
+def run_script_path(domain):
+    return os.path.join(RUN_DIR, domain + ".sh")
+
+
+def read_manifest(path):
+    with open(path) as handle:
+        return json.load(handle)
+
+
+def validate(domain, data):
+    problems = []
+
+    manifest_domain = str(data.get("domain") or "")
+    if manifest_domain != domain:
+        problems.append(f"Manifest domain '{manifest_domain}' doesn't match file name '{domain}'.")
+    if not DOMAIN_RE.match(domain):
+        problems.append(f"'{domain}' isn't a valid domain name.")
+
+    port = data.get("port")
+    if not isinstance(port, int) or isinstance(port, bool) or port < 1 or port > 65535:
+        problems.append("Port must be a whole number between 1 and 65535.")
+
+    cwd = str(data.get("cwd") or "")
+    if not cwd.startswith("/"):
+        problems.append("Working directory must be an absolute path.")
+    elif not os.path.isdir(cwd):
+        problems.append(f"Working directory '{cwd}' doesn't exist.")
+
+    command = data.get("command")
+    if not isinstance(command, str) or command.strip() == "":
+        problems.append("Start command is required.")
+    elif "\x00" in command:
+        problems.append("Start command contains invalid bytes.")
+
+    user = str(data.get("user") or "")
+    if not USER_RE.match(user):
+        problems.append(f"'{user}' isn't a valid user name.")
+    elif user == "root":
+        problems.append("Refusing to run the app as root.")
+    else:
+        try:
+            pwd.getpwnam(user)
+        except KeyError:
+            problems.append(f"User '{user}' doesn't exist on this server.")
+
+    enabled = data.get("enabled")
+    if not isinstance(enabled, bool):
+        problems.append("'enabled' must be true or false.")
+
+    return problems
+
+
+def render_unit(domain, data):
+    cwd = str(data["cwd"])
+    user = str(data["user"])
+    port = int(data["port"])
+    script = run_script_path(domain)
+    return f"""# Managed by Deployable for {domain}.
+# This file is generated from the site's service manifest. Don't edit it by hand.
+
+[Unit]
+Description=Deployable app: {domain}
+After=network.target
+
+[Service]
+Type=simple
+User={user}
+WorkingDirectory={cwd}
+Environment=PORT={port}
+ExecStart=/bin/bash {script}
+Restart=always
+RestartSec=2
+# Give the app a moment to release its port on restart.
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def render_run_script(data):
+    command = str(data["command"]).rstrip("\n")
+    return "#!/bin/bash\nset -e\n" + command + "\n"
+
+
+def remove_unit(domain):
+    name = unit_name(domain)
+    run(SYSTEMCTL, "disable", "--now", name)
+    path = unit_path(domain)
+    if os.path.exists(path):
+        os.unlink(path)
+    script = run_script_path(domain)
+    if os.path.exists(script):
+        os.unlink(script)
+
+
+def apply_manifest(domain, path):
+    try:
+        data = read_manifest(path)
+    except (OSError, ValueError) as error:
+        write_result(domain, False, f"Could not read manifest: {error}")
+        return
+
+    problems = validate(domain, data)
+    if problems:
+        # Don't touch a running unit if the manifest is bad; report clearly.
+        write_result(domain, False, "Service manifest is invalid:\n- " + "\n- ".join(problems))
+        return
+
+    if not data.get("enabled", True):
+        remove_unit(domain)
+        r = run(SYSTEMCTL, "daemon-reload")
+        if r.returncode != 0:
+            write_result(domain, False, "Disabled the service, but daemon-reload failed:\n" + (r.stdout + r.stderr).strip())
+        else:
+            write_result(domain, True, f"Service for {domain} is disabled (unit removed).")
+        return
+
+    os.makedirs(RUN_DIR, exist_ok=True)
+    atomic_write(run_script_path(domain), render_run_script(data), 0o755)
+    atomic_write(unit_path(domain), render_unit(domain, data), 0o644)
+
+    r = run(SYSTEMCTL, "daemon-reload")
+    if r.returncode != 0:
+        write_result(domain, False, "daemon-reload failed:\n" + (r.stdout + r.stderr).strip())
+        return
+
+    r = run(SYSTEMCTL, "enable", unit_name(domain))
+    if r.returncode != 0:
+        write_result(domain, False, "Could not enable the service:\n" + (r.stdout + r.stderr).strip())
+        return
+
+    # Restart (not just start) so a manifest touch / command change takes effect.
+    r = run(SYSTEMCTL, "restart", unit_name(domain))
+    if r.returncode != 0:
+        detail = (r.stdout + r.stderr).strip()
+        # Grab a bit of journal for context.
+        j = run("journalctl", "-u", unit_name(domain), "-n", "40", "--no-pager")
+        journal = (j.stdout + j.stderr).strip()
+        msg = "The service failed to start:\n" + detail
+        if journal:
+            msg += "\n\nRecent logs:\n" + journal
+        write_result(domain, False, msg)
+        return
+
+    s = run(SYSTEMCTL, "is-active", unit_name(domain))
+    active = (s.stdout or "").strip()
+    write_result(domain, True, f"Service is {active} (enabled, Restart=always). Command: {str(data.get('command')).strip()}")
+
+
+def main():
+    os.makedirs(SERVICE_DIR, exist_ok=True)
+    os.makedirs(RESULT_DIR, exist_ok=True)
+    os.makedirs(RUN_DIR, exist_ok=True)
+
+    current = manifests()
+
+    # Apply/update manifests that exist.
+    for domain, path in current.items():
+        if not DOMAIN_RE.match(domain):
+            write_result(domain, False, f"'{domain}' isn't a valid domain name.")
+            continue
+        apply_manifest(domain, path)
+
+    # Remove managed units whose manifest is gone.
+    for name in managed_unit_names():
+        if not name.startswith(UNIT_PREFIX) or not name.endswith(UNIT_SUFFIX):
+            continue
+        domain = name[len(UNIT_PREFIX) : -len(UNIT_SUFFIX)]
+        if domain in current:
+            continue
+        if not DOMAIN_RE.match(domain):
+            continue
+        remove_unit(domain)
+        run(SYSTEMCTL, "daemon-reload")
+        write_result(domain, True, f"Service for {domain} removed (manifest deleted).")
+
+
+if __name__ == "__main__":
+    main()

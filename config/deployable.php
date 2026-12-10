@@ -67,8 +67,15 @@ return [
     // or /bin/false instead of having an init system.
     "systemctl" => env("DEPLOYABLE_SYSTEMCTL", "/usr/bin/systemctl"),
 
+    // Managed app services for proxy sites (self-hosted processes). The web app
+    // writes a *.json manifest here; deployable-service (root, systemd path
+    // trigger) renders a systemd unit that keeps the process running.
+    "service_dir" => env("DEPLOYABLE_SERVICE_DIR", "/var/www/deployable.timkoop.com/storage/app/apache/services"),
+    "service_result_dir" => env("DEPLOYABLE_SERVICE_RESULT_DIR", "/var/www/deployable.timkoop.com/storage/app/apache/service-results"),
+
     "units" => [
         "vhost" => "deployable-vhost.path",
         "ssl" => "deployable-ssl.path",
+        "service" => "deployable-service.path",
     ],
 ];

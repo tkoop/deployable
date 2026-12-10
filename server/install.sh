@@ -12,8 +12,10 @@
 #   /etc/apache2/deployable/          where the web app drops vhost files
 #   /usr/local/sbin/deployable-vhost  validates them and reloads Apache
 #   /usr/local/sbin/deployable-ssl    runs certbot for requested domains
+#   /usr/local/sbin/deployable-service keeps proxy apps running (Restart=always)
 #   deployable-vhost.{path,service}   systemd trigger for the first one
 #   deployable-ssl.{path,service}     systemd trigger for the second one
+#   deployable-service.{path,service} systemd trigger for the third one
 #   /etc/deployable/ssl-{requests,results}/   the app's inbox and the reply
 #   /etc/letsencrypt/renewal-hooks/...        reload Apache after renewals
 #
@@ -29,13 +31,17 @@ echo "Directories"
 install -d -m 0755 -o www-data -g www-data /var/www/deployable.timkoop.com/storage/app/apache/vhosts
 install -d -m 0755 -o www-data -g www-data /var/www/deployable.timkoop.com/storage/app/apache/ssl-requests
 install -d -m 0755 -o root    -g root    /var/www/deployable.timkoop.com/storage/app/apache/ssl-results
+install -d -m 0755 -o www-data -g www-data /var/www/deployable.timkoop.com/storage/app/apache/services
+install -d -m 0755 -o root    -g root    /var/www/deployable.timkoop.com/storage/app/apache/service-results
 install -d -m 0755 -o root    -g root    /var/lib/deployable
-echo "  vhosts + ssl-requests + ssl-results under storage/app/apache, /var/lib/deployable"
+install -d -m 0755 -o root    -g root    /var/lib/deployable/apps
+echo "  vhosts + ssl-requests + ssl-results + services under storage/app/apache, /var/lib/deployable"
 
 echo "Helper scripts"
-install -m 0755 "$HERE/deployable-vhost" /usr/local/sbin/deployable-vhost
-install -m 0755 "$HERE/deployable-ssl"    /usr/local/sbin/deployable-ssl
-echo "  /usr/local/sbin/deployable-{vhost,ssl}"
+install -m 0755 "$HERE/deployable-vhost"   /usr/local/sbin/deployable-vhost
+install -m 0755 "$HERE/deployable-ssl"     /usr/local/sbin/deployable-ssl
+install -m 0755 "$HERE/deployable-service" /usr/local/sbin/deployable-service
+echo "  /usr/local/sbin/deployable-{vhost,ssl,service}" 
 
 echo "apache2.conf"
 if [ ! -f /etc/apache2/apache2.conf.pre-deployable ]; then
@@ -63,14 +69,16 @@ else:
 PY
 
 echo "systemd units"
-install -m 0644 "$HERE/deployable-vhost.path"    /etc/systemd/system/
-install -m 0644 "$HERE/deployable-vhost.service" /etc/systemd/system/
-install -m 0644 "$HERE/deployable-ssl.path"      /etc/systemd/system/
-install -m 0644 "$HERE/deployable-ssl.service"   /etc/systemd/system/
+install -m 0644 "$HERE/deployable-vhost.path"      /etc/systemd/system/
+install -m 0644 "$HERE/deployable-vhost.service"   /etc/systemd/system/
+install -m 0644 "$HERE/deployable-ssl.path"        /etc/systemd/system/
+install -m 0644 "$HERE/deployable-ssl.service"     /etc/systemd/system/
+install -m 0644 "$HERE/deployable-service.path"    /etc/systemd/system/
+install -m 0644 "$HERE/deployable-service.service" /etc/systemd/system/
 systemctl daemon-reload
-systemctl restart deployable-vhost.path deployable-ssl.path
-systemctl enable deployable-vhost.path deployable-ssl.path
-systemctl is-enabled deployable-vhost.path deployable-ssl.path | sed 's/^/  /'
+systemctl restart deployable-vhost.path deployable-ssl.path deployable-service.path
+systemctl enable deployable-vhost.path deployable-ssl.path deployable-service.path
+systemctl is-enabled deployable-vhost.path deployable-ssl.path deployable-service.path | sed 's/^/  /'
 
 echo "Certificate renewals"
 install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
@@ -98,5 +106,8 @@ echo "First run of the validator"
 /usr/local/sbin/deployable-vhost || true
 cat /var/lib/deployable/last-reload.json | sed 's/^/  /'
 
+echo "First run of the service manager"
+/usr/local/sbin/deployable-service || true
+
 echo
-echo "Done. In Deployable, the hook's Site page will now report every check as passing."
+echo "Done. In Deployable, the hook's Site page will now report every check as passing." 

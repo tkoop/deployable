@@ -117,7 +117,30 @@
 			<div class="text-gray-400 text-xs mt-1">
 				The local port your app listens on (e.g. 3000). Apache will reverse-proxy traffic to
 				<span class="font-mono">127.0.0.1:&lt;port&gt;</span>, including WebSocket upgrades.
-				Make sure the app is running as a service on that port.
+				Deployable will also keep the app running on this port (see below).
+			</div>
+		</div>
+
+		<div class="mb-5" id="proxy-command-field">
+			<label>Start command</label><br>
+			<x-input name="start_command" type="text" class="w-full font-mono" placeholder="./target/release/frentris"
+				value="{{ old('start_command', $subject->start_command) }}" />
+			<div class="text-gray-400 text-xs mt-1">
+				The command that starts the app, run in the hook's project directory. Deployable turns this
+				into a systemd service with <span class="font-mono">Restart=always</span>, so it comes back up
+				after a crash or a reboot. <span class="font-mono">PORT</span> is set to the app port above.
+				For a deploy hook, add <span class="font-mono">touch {{ config('deployable.service_dir') }}/{{ $subject->domain ?: '&lt;domain&gt;' }}.json</span>
+				after building to restart it.
+			</div>
+		</div>
+
+		<div class="mb-5" id="proxy-user-field">
+			<label>Run as user</label><br>
+			<x-input name="run_user" type="text" class="w-full" placeholder="www-data"
+				value="{{ old('run_user', $subject->run_user ?: 'www-data') }}" />
+			<div class="text-gray-400 text-xs mt-1">
+				The Linux user the app runs as (default <span class="font-mono">www-data</span>). Use the
+				user that owns the project files if the app needs to read them.
 			</div>
 		</div>
 
@@ -164,6 +187,40 @@
 			</div>
 		@endif
 	</form>
+
+	@if ($site && $site->isProxy())
+		<div class="mt-6 p-3 border rounded">
+			<div class="font-medium mb-2">App service</div>
+			<div class="text-sm text-gray-700 mb-2">
+				Deployable keeps this app running as a systemd service (<span class="font-mono">Restart=always</span>).
+				Manifest: <span class="font-mono">{{ $site->service()->path() }}</span>
+			</div>
+
+			@if ($serviceStatus)
+				<div class="text-sm mb-2 {{ ($serviceStatus['ok'] ?? false) ? 'text-green-800' : 'text-red-800' }}">
+					{{ ($serviceStatus['ok'] ?? false) ? '✓' : '✗' }}
+					{{ $serviceStatus['message'] ?? '' }}
+				</div>
+				<div class="text-xs text-gray-500 mb-2">Last update: {{ $serviceStatus['at'] ?? 'unknown' }}</div>
+			@else
+				<div class="text-sm mb-2 text-amber-800">
+					No service status yet. Save the site to write the manifest, and make sure
+					<span class="font-mono">server/install.sh</span> has been run once on this server.
+				</div>
+			@endif
+
+			<div class="flex gap-2 items-center">
+				<form method="post" action="/hook/{{ $hook->id }}/site/action">
+					@csrf
+					<input type="hidden" name="restart_service">
+					<x-button-light>Restart app</x-button-light>
+				</form>
+				<div class="text-xs text-gray-500">
+					Tip: to restart after a deploy, add <span class="font-mono">touch {{ $site->service()->path() }}</span> to your deploy script.
+				</div>
+			</div>
+		</div>
+	@endif
 
 	@if ($site)
 		<div class="mt-6 p-3 border rounded">
@@ -292,11 +349,16 @@
 			var type = document.getElementById('site-type');
 			var php = document.getElementById('php-version-field');
 			var proxy = document.getElementById('proxy-port-field');
+			var proxyCommand = document.getElementById('proxy-command-field');
+			var proxyUser = document.getElementById('proxy-user-field');
 			if (!type || !php || !proxy) return;
 			function sync() {
 				var v = type.value;
 				php.style.display = (v === 'php') ? '' : 'none';
-				proxy.style.display = (v === 'proxy') ? '' : 'none';
+				var isProxy = (v === 'proxy');
+				proxy.style.display = isProxy ? '' : 'none';
+				if (proxyCommand) proxyCommand.style.display = isProxy ? '' : 'none';
+				if (proxyUser) proxyUser.style.display = isProxy ? '' : 'none';
 			}
 			type.addEventListener('change', sync);
 			sync();

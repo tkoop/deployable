@@ -77,6 +77,21 @@ class Site extends Model {
 		return $this->type === "proxy";
 	}
 
+	/**
+	 * The self-hosted app service manifest this proxy site is managed as.
+	 */
+	public function service(): \App\Helpers\AppService {
+		return \App\Helpers\AppService::forSite($this);
+	}
+
+	/**
+	 * Whether this site has a managed background service (a proxy app that
+	 * Deployable keeps running).
+	 */
+	public function hasManagedService(): bool {
+		return $this->isProxy() && trim((string) $this->start_command) !== "";
+	}
+
 	public function vhostPath(): string {
 		return $this->apache()->path();
 	}

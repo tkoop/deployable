@@ -36,6 +36,8 @@ class SiteValidation {
 			"type" => ["required", "in:php,static,proxy"],
 			"php_version" => ["required_if:type,php", "max:16"],
 			"proxy_port" => ["nullable", "required_if:type,proxy", "integer", "min:1", "max:65535"],
+			"run_user" => ["nullable", "max:64", "regex:/^[a-z_][a-z0-9_-]*\\$?$/"],
+			"start_command" => ["nullable", "required_if:type,proxy", "string", "max:4000"],
 			"ssl_email" => ["nullable", "email", "max:255"],
 		];
 	}
@@ -86,6 +88,8 @@ class SiteValidation {
 			"proxy_port.integer" => "The port must be a whole number.",
 			"proxy_port.min" => "The port must be between 1 and 65535.",
 			"proxy_port.max" => "The port must be between 1 and 65535.",
+			"run_user.regex" => "The run user must be a plain Linux user name (letters, digits, '_' or '-').",
+			"start_command.required_if" => "Enter the command that starts the app (so Deployable can keep it running).",
 			"ssl_email.email" => "Let's Encrypt needs a reachable email address for expiry warnings.",
 		];
 	}

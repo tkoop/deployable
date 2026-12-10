@@ -632,6 +632,80 @@ class Preflight {
 			}
 		}
 
+		$checks = array_merge($checks, self::serviceChecks($site));
+
+		return $checks;
+	}
+
+	/**
+	 * Checks for the managed background service that keeps a proxy app alive.
+	 *
+	 * @return array<int, Check>
+	 */
+	private static function serviceChecks(Site $site): array {
+		$checks = [];
+		$install = config("deployable.install_script");
+		$command = trim((string) $site->start_command);
+
+		if ($command === "") {
+			$checks[] = Check::fail(
+				"start_command",
+				"Start command",
+				"No start command is set, so Deployable can't keep this app running if it dies.",
+				how: "Set the command that starts the app (it runs in the hook's project directory). Deployable will run it as a systemd service with Restart=always.",
+				blocking: false,
+			);
+		} else {
+			$checks[] = Check::pass("start_command", "Start command");
+		}
+
+		$unit = config("deployable.units.service");
+		if (is_string($unit) && $unit !== "") {
+			if (self::systemctl("is-enabled", "--quiet", $unit) !== 0) {
+				$checks[] = Check::fail(
+					"service_watcher",
+					"App service watcher",
+					"Nothing is watching the service manifests, so a proxy app won't be started or restarted automatically.",
+					blocking: false,
+					how: "Run the install script once as root to install and enable the watcher.",
+					commands: ["sudo bash {$install}", "sudo systemctl enable --now {$unit}"],
+					verify: "systemctl status {$unit}",
+				);
+			} else {
+				$checks[] = Check::pass("service_watcher", "App service watcher");
+			}
+		}
+
+		$service = \App\Helpers\AppService::forSite($site);
+		$result = $service->status();
+
+		if ($command !== "" && $result === null) {
+			$checks[] = Check::fail(
+				"app_service_status",
+				"App service",
+				"Deployable hasn't reported the app service status yet.",
+				blocking: false,
+				how: "Save the site to write the service manifest. If this server hasn't been set up for managed services yet, run the install script once as root.",
+				commands: ["sudo bash {$install}"],
+				verify: "sudo systemctl status " . $service->unitName() . " --no-pager",
+			);
+		} else if (is_array($result)) {
+			$ok = (bool) ($result["ok"] ?? false);
+			$message = (string) ($result["message"] ?? "");
+			if ($ok) {
+				$checks[] = Check::pass("app_service_status", "App service", $message);
+			} else {
+				$checks[] = Check::fail(
+					"app_service_status",
+					"App service",
+					$message !== "" ? $message : "The app service watcher reported a problem.",
+					blocking: false,
+					how: "Check the service logs and the start command / working directory / user.",
+					commands: ["sudo systemctl status " . $service->unitName() . " --no-pager", "sudo journalctl -u " . $service->unitName() . " -n 80 --no-pager"],
+				);
+			}
+		}
+
 		return $checks;
 	}
 

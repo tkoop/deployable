@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch Deployable app service manifests
+Documentation=https://deployable.timkoop.com
+
+[Path]
+PathChanged=/var/www/deployable.timkoop.com/storage/app/apache/services
+PathModified=/var/www/deployable.timkoop.com/storage/app/apache/services
+Unit=deployable-service.service
+
+[Install]
+WantedBy=multi-user.target

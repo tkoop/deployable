@@ -84,9 +84,13 @@ class SiteController extends Controller {
 
 		$site->fill($validated);
 		$site->aliases = SiteValidation::normalizeAliases($request->input("aliases"));
+		$site->start_command = is_string($site->start_command) ? trim($site->start_command) : $site->start_command;
+		$site->run_user = is_string($site->run_user) ? trim($site->run_user) : $site->run_user;
 
 		if ($site->type !== "proxy") {
 			$site->proxy_port = null;
+			$site->start_command = null;
+			$site->run_user = null;
 		}
 		if ($site->type !== "php") {
 			$site->php_version = "";
@@ -106,6 +110,10 @@ class SiteController extends Controller {
 		$site->save();
 
 		$output = $site->apache()->write();
+		$serviceOutput = $site->service()->sync();
+
+		$output["output"] .= "\n\n" . $serviceOutput["output"];
+		$output["success"] = $output["success"] && $serviceOutput["success"];
 
 		if ($isNew) {
 			$output["output"] = "Created the site for {$site->domain}.\n\n" . $output["output"];
@@ -128,6 +136,7 @@ class SiteController extends Controller {
 			"enable" => "enableSite",
 			"disable" => "disableSite",
 			"delete_site" => "deleteSite",
+			"restart_service" => "restartService",
 			"request_ssl" => "requestCertificate",
 			"check_ssl" => "checkCertificate",
 			"remove_ssl" => "removeCertificate",
@@ -198,6 +207,10 @@ class SiteController extends Controller {
 	private function enableSite(Site $site) {
 		$site->enabled = true;
 		$output = $site->apache()->enable();
+		$serviceOutput = $site->service()->sync();
+
+		$output["output"] .= "\n\n" . $serviceOutput["output"];
+		$output["success"] = $output["success"] && $serviceOutput["success"];
 
 		if ($output["success"]) {
 			$site->save();
@@ -209,6 +222,10 @@ class SiteController extends Controller {
 	private function disableSite(Site $site) {
 		$site->enabled = false;
 		$output = $site->apache()->disable();
+		$serviceOutput = $site->service()->sync();
+
+		$output["output"] .= "\n\n" . $serviceOutput["output"];
+		$output["success"] = $output["success"] && $serviceOutput["success"];
 
 		if ($output["success"]) {
 			$site->save();
@@ -218,7 +235,11 @@ class SiteController extends Controller {
 	}
 
 	private function deleteSite(Site $site) {
+		$serviceOutput = $site->service()->remove();
 		$output = $site->apache()->delete();
+
+		$output["output"] = $serviceOutput["output"] . "\n\n" . $output["output"];
+		$output["success"] = $output["success"] && $serviceOutput["success"];
 
 		if (!$output["success"]) {
 			return $this->flash($output);
@@ -231,6 +252,10 @@ class SiteController extends Controller {
 			"output" => $output["output"] . "\n\nThe hook and its directory were left alone - " .
 				"nothing outside the site directory was touched.",
 		]);
+	}
+
+	private function restartService(Site $site) {
+		return $this->flash($site->service()->restart());
 	}
 
 	private function requestCertificate(Site $site) {
@@ -262,6 +287,7 @@ class SiteController extends Controller {
 			"phpVersions" => Preflight::phpVersions(),
 			"candidates" => $this->candidates($hook, $site),
 			"status" => $site?->apache()->status(),
+			"serviceStatus" => $site?->service()->status(),
 		]);
 	}
 
@@ -275,6 +301,8 @@ class SiteController extends Controller {
 			"type" => (string) old("type", "php"),
 			"php_version" => (string) old("php_version", Preflight::defaultPhpVersion()),
 			"proxy_port" => old("proxy_port"),
+			"run_user" => (string) old("run_user", "www-data"),
+			"start_command" => (string) old("start_command", ""),
 			"ssl_state" => "none",
 		]);
 	}
