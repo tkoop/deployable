@@ -502,21 +502,29 @@ class Preflight {
 	 * @return array<int, array{file: string, reason: string}>
 	 */
 	public static function rejectedFiles(): array {
-		$rejected = array_map(
-			fn ($entry) => ["file" => $entry["file"] ?? "", "reason" => $entry["reason"] ?? ""],
-			self::reloadResult()["rejected"] ?? [],
-		);
+		$reasons = [];
 
-		// The validator is the authority, but a file can outlive the run that
-		// rejected it (a later run may not mention it), so both get a say.
+		foreach (self::reloadResult()["rejected"] ?? [] as $entry) {
+			$name = (string) ($entry["file"] ?? "");
+
+			if ($name !== "") {
+				$reasons[$name] = (string) ($entry["reason"] ?? "");
+			}
+		}
+
+		// A .conf.rejected sidecar on disk is the source of truth for "this
+		// config is currently set aside". The validator result only supplies
+		// the reason, so a stale last-reload.json can't block forever after the
+		// sidecar is gone.
+		$rejected = [];
+
 		foreach (self::sidecarFiles() as $file) {
 			$name = basename($file);
 
-			$known = array_filter($rejected, fn ($entry) => $entry["file"] === $name);
-
-			if (!$known) {
-				$rejected[] = ["file" => $name, "reason" => "Apache refused this file; see the config test output."];
-			}
+			$rejected[] = [
+				"file" => $name,
+				"reason" => $reasons[$name] ?? "Apache refused this file; see the config test output.",
+			];
 		}
 
 		return $rejected;
