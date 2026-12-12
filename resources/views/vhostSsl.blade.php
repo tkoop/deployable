@@ -1,10 +1,12 @@
 # Managed by Deployable for {{ $site->domain }}.
 # Saving the site in Deployable rewrites this file, so edit it there instead.
+@php($canonicalHost = preg_quote($site->domain, '/'))
+@php($hasAliases = count($site->allHosts()) > 1)
 
 <IfModule mod_ssl.c>
 <VirtualHost *:443>
     ServerName {{ $site->domain }}
-@if (count($site->allHosts()) > 1)
+@if ($hasAliases)
     ServerAlias {{ implode(' ', array_slice($site->allHosts(), 1)) }}
 @endif
     DocumentRoot "{{ $site->document_root }}"
@@ -28,12 +30,24 @@
     ProxyRequests Off
     ProxyPass "/.well-known/acme-challenge/" "!"
     RewriteEngine on
+@if ($hasAliases)
+    # Alias domains forward to the main domain.
+    RewriteCond %{HTTP_HOST} !^{{ $canonicalHost }}$ [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ https://{{ $site->domain }}%{REQUEST_URI} [L,R=301]
+@endif
     RewriteCond %{HTTP:Upgrade} websocket [NC]
     RewriteCond %{HTTP:Connection} upgrade [NC]
     RewriteRule ^/?(.*) "ws://{{ $proxyTarget }}/$1" [P,L]
     ProxyPass / http://{{ $proxyTarget }}/
     ProxyPassReverse / http://{{ $proxyTarget }}/
 
+@elseif ($hasAliases)
+
+    # Alias domains forward to the main domain.
+    RewriteEngine on
+    RewriteCond %{HTTP_HOST} !^{{ $canonicalHost }}$ [NC]
+    RewriteRule ^ https://{{ $site->domain }}%{REQUEST_URI} [L,R=301]
 @endif
     SSLEngine on
 

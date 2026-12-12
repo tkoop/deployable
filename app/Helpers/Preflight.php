@@ -786,6 +786,38 @@ class Preflight {
 			}
 		}
 
+		// Also catch collisions with other sites in the database (including their
+		// aliases), which matters before a vhost file exists on disk.
+		foreach ($site->allHosts() as $host) {
+			$hostLower = strtolower($host);
+
+			foreach (Site::all() as $other) {
+				if ($site->exists && $other->id === $site->id) {
+					continue;
+				}
+
+				if (strtolower((string) $other->domain) === $hostLower) {
+					return Check::fail(
+						"domain_free",
+						"Domain is free",
+						"{$host} is already the main domain of another site (hook #{$other->hook_id}).",
+						how: "Pick another name, or remove it from that other site first.",
+					);
+				}
+
+				foreach ($other->aliases ?? [] as $alias) {
+					if (strtolower((string) $alias) === $hostLower) {
+						return Check::fail(
+							"domain_free",
+							"Domain is free",
+							"{$host} is already an alias of {$other->domain} (hook #{$other->hook_id}).",
+							how: "Pick another name, or remove it from that other site first.",
+						);
+					}
+				}
+			}
+		}
+
 		return Check::pass("domain_free", "Domain is free");
 	}
 

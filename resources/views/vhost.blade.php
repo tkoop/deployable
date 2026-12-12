@@ -8,10 +8,12 @@
 @else
 # {{ "This is a static site, so .htaccess files here are ignored." }}
 @endif
+@php($canonicalHost = preg_quote($site->domain, '/'))
+@php($hasAliases = count($site->allHosts()) > 1)
 
 <VirtualHost *:80>
     ServerName {{ $site->domain }}
-@if (count($site->allHosts()) > 1)
+@if ($hasAliases)
     ServerAlias {{ implode(' ', array_slice($site->allHosts(), 1)) }}
 @endif
     DocumentRoot "{{ $site->document_root }}"
@@ -35,6 +37,12 @@
     ProxyRequests Off
     ProxyPass "/.well-known/acme-challenge/" "!"
     RewriteEngine on
+@if ($hasAliases)
+    # Alias domains forward to the main domain.
+    RewriteCond %{HTTP_HOST} !^{{ $canonicalHost }}$ [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ http://{{ $site->domain }}%{REQUEST_URI} [L,R=301]
+@endif
     RewriteCond %{HTTP:Upgrade} websocket [NC]
     RewriteCond %{HTTP:Connection} upgrade [NC]
     RewriteRule ^/?(.*) "ws://{{ $proxyTarget }}/$1" [P,L]
@@ -50,6 +58,13 @@
     # so it can never point at an https vhost that isn't there.
     RewriteEngine on
     RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
-    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+    RewriteRule ^ https://{{ $site->domain }}%{REQUEST_URI} [L,R=301]
+@elseif ($hasAliases && $site->type !== 'proxy')
+
+    # Alias domains forward to the main domain.
+    RewriteEngine on
+    RewriteCond %{HTTP_HOST} !^{{ $canonicalHost }}$ [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ http://{{ $site->domain }}%{REQUEST_URI} [L,R=301]
 @endif
 </VirtualHost>

@@ -56,12 +56,14 @@
 		</div>
 
 		<div class="mb-5">
-			<label>Aliases</label><br>
+			<label>Alias domains</label><br>
 			<x-textarea name="aliases" class="w-full font-mono" rows="3"
 				placeholder="www.example.com&#10;blog.example.com">{{ old('aliases', $subject->aliasesText()) }}</x-textarea>
 			<div class="text-gray-400 text-xs mt-1">
-				Other host names this site should answer on, one per line (or comma-separated).
-				Apache serves all of them from the same config.
+				Other host names (domains or subdomains), one per line (or comma-separated).
+				Each one is permanently redirected (301) to the main domain.
+				If HTTPS is on, request the certificate again after adding aliases so the
+				certificate covers them too.
 			</div>
 		</div>
 

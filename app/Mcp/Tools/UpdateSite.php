@@ -27,7 +27,10 @@ class UpdateSite extends BaseTool {
 		$site->fill($validated);
 
 		if ($request->has("aliases")) {
-			$site->aliases = SiteValidation::normalizeAliases($request->get("aliases"));
+			$site->aliases = array_values(array_filter(
+				SiteValidation::normalizeAliases($request->get("aliases")),
+				fn ($alias) => strtolower($alias) !== strtolower((string) $site->domain)
+			));
 		}
 
 		if ($request->has("enabled")) {
@@ -66,6 +69,10 @@ class UpdateSite extends BaseTool {
 		$write["output"] .= "\n\n" . $service["output"];
 		$write["success"] = $write["success"] && $service["success"];
 
+		if ($site->sslActive() && count($site->aliases ?? []) > 0) {
+			$write["output"] .= "\n\nNote: HTTPS is active. If you added or changed aliases, request the certificate again so it covers: " . implode(", ", $site->allHosts()) . ".";
+		}
+
 		return Response::structured([
 			"updated" => true,
 			"accepted" => $write["success"],
@@ -84,7 +91,7 @@ class UpdateSite extends BaseTool {
 			"domain" => $schema->string()
 				->description('The primary domain.'),
 			"aliases" => $schema->string()
-				->description('Additional host names, one per line or comma-separated. Replaces the current list.'),
+				->description('Additional host names (domains or subdomains), one per line or comma-separated. Each alias is permanently redirected (301) to the main domain. Replaces the current list.'),
 			"document_root" => $schema->string()
 				->description('Absolute path Apache serves.'),
 			"type" => $schema->string()

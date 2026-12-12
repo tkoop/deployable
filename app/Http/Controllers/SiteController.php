@@ -83,7 +83,10 @@ class SiteController extends Controller {
 		);
 
 		$site->fill($validated);
-		$site->aliases = SiteValidation::normalizeAliases($request->input("aliases"));
+		$site->aliases = array_values(array_filter(
+			SiteValidation::normalizeAliases($request->input("aliases")),
+			fn ($alias) => strtolower($alias) !== strtolower((string) $site->domain)
+		));
 		$site->start_command = is_string($site->start_command) ? trim($site->start_command) : $site->start_command;
 		$site->run_user = is_string($site->run_user) ? trim($site->run_user) : $site->run_user;
 
@@ -114,6 +117,10 @@ class SiteController extends Controller {
 
 		$output["output"] .= "\n\n" . $serviceOutput["output"];
 		$output["success"] = $output["success"] && $serviceOutput["success"];
+
+		if ($site->sslActive() && count($site->aliases ?? []) > 0) {
+			$output["output"] .= "\n\nNote: HTTPS is active. If you added or changed aliases, request the certificate again so it covers: " . implode(", ", $site->allHosts()) . ".";
+		}
 
 		if ($isNew) {
 			$output["output"] = "Created the site for {$site->domain}.\n\n" . $output["output"];

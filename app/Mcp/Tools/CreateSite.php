@@ -31,7 +31,10 @@ class CreateSite extends BaseTool {
 
 		$site = new Site(["hook_id" => $hook->id]);
 		$site->fill($validated);
-		$site->aliases = SiteValidation::normalizeAliases($request->get("aliases", ""));
+		$site->aliases = array_values(array_filter(
+			SiteValidation::normalizeAliases($request->get("aliases", "")),
+			fn ($alias) => strtolower($alias) !== strtolower((string) $site->domain)
+		));
 		if (is_string($site->start_command)) {
 			$site->start_command = trim($site->start_command);
 		}
@@ -64,6 +67,10 @@ class CreateSite extends BaseTool {
 		$write["output"] .= "\n\n" . $service["output"];
 		$write["success"] = $write["success"] && $service["success"];
 
+		if ($site->sslActive() && count($site->aliases ?? []) > 0) {
+			$write["output"] .= "\n\nNote: HTTPS is active. If you added or changed aliases, request the certificate again so it covers: " . implode(", ", $site->allHosts()) . ".";
+		}
+
 		return Response::structured([
 			"created" => true,
 			"accepted" => $write["success"],
@@ -82,7 +89,7 @@ class CreateSite extends BaseTool {
 			"domain" => $schema->string()->required()
 				->description('The primary domain, e.g. example.com.'),
 			"aliases" => $schema->string()
-				->description('Additional host names, one per line or comma-separated.'),
+				->description('Additional host names (domains or subdomains), one per line or comma-separated. Each alias is permanently redirected (301) to the main domain. Replaces the current list when updating.'),
 			"document_root" => $schema->string()->required()
 				->description('Absolute path Apache serves, e.g. /var/www/example/public.'),
 			"type" => $schema->string()
