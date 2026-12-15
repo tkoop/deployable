@@ -1,0 +1,7 @@
+[Unit]
+Description=Re-arm Deployable's root workers when they stop
+Documentation=https://deployable.timkoop.com
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/deployable-watchdog

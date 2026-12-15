@@ -1,6 +1,9 @@
 [Unit]
 Description=Watch Deployable app service manifests
 Documentation=https://deployable.timkoop.com
+# No start rate limit: a rate-limited unit stays failed until an admin resets
+# it, and app service deploys would silently stop in the meantime.
+StartLimitIntervalSec=0
 
 [Path]
 PathChanged=/var/www/deployable.timkoop.com/storage/app/apache/services

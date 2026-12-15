@@ -1,0 +1,34 @@
+#!/bin/bash
+#
+# Keep Deployable's root workers armed.
+#
+# deployable-watchdog.timer runs this every few minutes.  The path units are
+# what notice the web app's files, and systemd can leave one failed after a
+# burst of changes (start rate limit) or after it is stopped by hand.  Nothing
+# in the web app can recover from that - it holds no privileges - so without
+# this a single failure would silently stop every future deploy until an
+# admin logs in.  Re-arming is safe: starting a path unit that is already
+# running does nothing.
+
+set -u
+
+for base in deployable-vhost deployable-service deployable-ssl; do
+    path="$base.path"
+
+    if systemctl is-active --quiet "$path"; then
+        continue
+    fi
+
+    echo "Deployable watchdog: re-arming $path"
+    # Clear the failure (a rate-limited unit refuses to start otherwise)
+    # before starting it again.
+    systemctl reset-failed "$path" "$base.service" >/dev/null 2>&1 || true
+    systemctl start "$path" || echo "Deployable watchdog: could not start $path" >&2
+done
+
+# A vhost may have been written while the watcher was down, and nothing would
+# ever pick it up.  The validator is cheap and only reloads Apache when the
+# drop-in directory really differs from what Apache is running.
+if systemctl is-active --quiet deployable-vhost.path; then
+    systemctl start deployable-vhost.service >/dev/null 2>&1 || true
+fi

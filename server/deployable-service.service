@@ -1,6 +1,9 @@
 [Unit]
 Description=Apply Deployable app service manifests (keep proxy apps running)
 Documentation=https://deployable.timkoop.com
+# No start rate limit: a rate-limited unit stays failed until an admin resets
+# it, and app service deploys would silently stop in the meantime.
+StartLimitIntervalSec=0
 After=network.target
 
 [Service]

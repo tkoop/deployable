@@ -1,6 +1,9 @@
 [Unit]
 Description=Watch Deployable's Apache drop-in directory
 Documentation=https://deployable.timkoop.com
+# No start rate limit: a rate-limited unit stays failed until an admin resets
+# it, and every deploy would silently stop in the meantime.
+StartLimitIntervalSec=0
 
 [Path]
 # Any file here appearing, vanishing or being renamed re-runs the validator.

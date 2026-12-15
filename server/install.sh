@@ -16,6 +16,7 @@
 #   deployable-vhost.{path,service}   systemd trigger for the first one
 #   deployable-ssl.{path,service}     systemd trigger for the second one
 #   deployable-service.{path,service} systemd trigger for the third one
+#   deployable-watchdog.{service,timer} re-arms those triggers if they stop
 #   /etc/deployable/ssl-{requests,results}/   the app's inbox and the reply
 #   /etc/letsencrypt/renewal-hooks/...        reload Apache after renewals
 #
@@ -41,7 +42,8 @@ echo "Helper scripts"
 install -m 0755 "$HERE/deployable-vhost"   /usr/local/sbin/deployable-vhost
 install -m 0755 "$HERE/deployable-ssl"     /usr/local/sbin/deployable-ssl
 install -m 0755 "$HERE/deployable-service" /usr/local/sbin/deployable-service
-echo "  /usr/local/sbin/deployable-{vhost,ssl,service}" 
+install -m 0755 "$HERE/deployable-watchdog" /usr/local/sbin/deployable-watchdog
+echo "  /usr/local/sbin/deployable-{vhost,ssl,service,watchdog}" 
 
 echo "apache2.conf"
 if [ ! -f /etc/apache2/apache2.conf.pre-deployable ]; then
@@ -75,10 +77,18 @@ install -m 0644 "$HERE/deployable-ssl.path"        /etc/systemd/system/
 install -m 0644 "$HERE/deployable-ssl.service"     /etc/systemd/system/
 install -m 0644 "$HERE/deployable-service.path"    /etc/systemd/system/
 install -m 0644 "$HERE/deployable-service.service" /etc/systemd/system/
+install -m 0644 "$HERE/deployable-watchdog.service" /etc/systemd/system/
+install -m 0644 "$HERE/deployable-watchdog.timer"   /etc/systemd/system/
 systemctl daemon-reload
+# Clear any failed/rate-limited state first: a wedged unit refuses to restart,
+# and recovering from exactly that is one reason to re-run this script.
+systemctl reset-failed deployable-vhost.path deployable-vhost.service \
+    deployable-ssl.path deployable-ssl.service \
+    deployable-service.path deployable-service.service || true
 systemctl restart deployable-vhost.path deployable-ssl.path deployable-service.path
 systemctl enable deployable-vhost.path deployable-ssl.path deployable-service.path
-systemctl is-enabled deployable-vhost.path deployable-ssl.path deployable-service.path | sed 's/^/  /'
+systemctl enable --now deployable-watchdog.timer
+systemctl is-enabled deployable-vhost.path deployable-ssl.path deployable-service.path deployable-watchdog.timer | sed 's/^/  /'
 
 echo "Certificate renewals"
 install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy

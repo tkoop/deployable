@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the Deployable watchdog regularly
+Documentation=https://deployable.timkoop.com
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+AccuracySec=1min
+Unit=deployable-watchdog.service
+
+[Install]
+WantedBy=timers.target

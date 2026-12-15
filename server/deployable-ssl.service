@@ -1,6 +1,9 @@
 [Unit]
 Description=Request the Let's Encrypt certificates Deployable asked for
 Documentation=https://deployable.timkoop.com
+# No start rate limit: a rate-limited unit stays failed until an admin resets
+# it, and certificate requests would silently stop in the meantime.
+StartLimitIntervalSec=0
 After=network-online.target apache2.service
 Wants=network-online.target
 

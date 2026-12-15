@@ -1,6 +1,9 @@
 [Unit]
 Description=Validate Deployable's Apache drop-in configs and reload Apache
 Documentation=https://deployable.timkoop.com
+# No start rate limit: a rate-limited unit stays failed until an admin resets
+# it, and every deploy would silently stop in the meantime.
+StartLimitIntervalSec=0
 After=apache2.service
 
 [Service]
