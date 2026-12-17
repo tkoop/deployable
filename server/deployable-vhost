@@ -50,9 +50,15 @@ NAME_RE = re.compile(
     r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.conf$"
 )
 
-# The one Include a Let's Encrypt vhost needs, and nothing else: an Include
-# pointing at attacker-chosen territory is an arbitrary file read at best.
-ALLOWED_INCLUDE = "/etc/letsencrypt/options-ssl-apache.conf"
+# The fixed system Includes a Let's Encrypt vhost needs, and nothing else:
+# an Include pointing at attacker-chosen territory is an arbitrary file read
+# at best. certbot's Apache installer adds the two challenge includes when it
+# rewrites a vhost, so they have to be allowed or every renewal breaks deploys.
+ALLOWED_INCLUDES = {
+    "/etc/letsencrypt/options-ssl-apache.conf",
+    "/etc/apache2/le_http_01_challenge_pre.conf",
+    "/etc/apache2/le_http_01_challenge_post.conf",
+}
 
 LOG_DIRECTIVES = ("errorlog", "customlog", "transferlog")
 DENY_DIRECTIVES = (
@@ -109,8 +115,9 @@ def violations(text):
                 f"line {number}: a piped log runs as root, so this would be a root "
                 "shell for whoever wrote the file"
             )
-        elif head in ("include", "includeoptional") and rest != ALLOWED_INCLUDE:
-            found.append(f"line {number}: only Include {ALLOWED_INCLUDE} is allowed")
+        elif head in ("include", "includeoptional") and rest not in ALLOWED_INCLUDES:
+            allowed = ", ".join(sorted(ALLOWED_INCLUDES))
+            found.append(f"line {number}: only these Includes are allowed: {allowed}")
 
     return found
 

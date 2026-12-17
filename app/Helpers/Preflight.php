@@ -155,6 +155,10 @@ class Preflight {
 				$rejected,
 			);
 
+			// Not blocking: a rejected sidecar is already out of Apache's way
+			// and the last good config keeps serving. Letting it block saves
+			// would freeze every other site on the server until someone
+			// manually clears files they may not even own.
 			$checks[] = Check::fail(
 				"rejected_files",
 				"Configs Apache accepted",
@@ -163,6 +167,7 @@ class Preflight {
 				commands: $commands,
 				verify: "sudo cat " . config("deployable.reload_result"),
 				detail: trim((string) @file_get_contents(config("deployable.configtest_detail"))),
+				blocking: false,
 			);
 		} else {
 			$checks[] = Check::pass("rejected_files", "Configs Apache accepted");
